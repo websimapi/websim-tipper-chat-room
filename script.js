@@ -240,6 +240,16 @@ function ChatRoom({ tippers }) {
         badgePreferenceCollection.subscribe,
         badgePreferenceCollection.getList
     ) || [];
+        
+    const messagesEndRef = useRef(null);
+
+    const scrollToBottom = () => {
+        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    };
+
+    useEffect(() => {
+        scrollToBottom();
+    }, [messages]);
 
     const tipperUsernames = new Set(tippers.map(t => t.username));
     
@@ -259,7 +269,7 @@ function ChatRoom({ tippers }) {
     return (
         <div className="messages-container">
             <div className="message-list">
-                {messages.map(msg => {
+                {messages.slice().reverse().map(msg => {
                     const isTipper = tipperUsernames.has(msg.username);
                     const shouldShowBadge = usersWhoShowBadge.has(msg.username) || tippersWithNoPreference.has(msg.username);
                     return (
@@ -271,6 +281,7 @@ function ChatRoom({ tippers }) {
                         />
                     );
                 })}
+                <div ref={messagesEndRef} />
             </div>
         </div>
     );
