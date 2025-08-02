@@ -166,55 +166,6 @@ h1 {
     background-color: #0056b3;
 }
 
-.main-content {
-    display: flex;
-    flex-grow: 1;
-    overflow: hidden;
-}
-
-.chat-area {
-    flex-grow: 1;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-}
-
-.online-users-list {
-    width: 240px;
-    border-left: 1px solid #dddfe2;
-    padding: 1rem;
-    overflow-y: auto;
-    background-color: #f5f6f7;
-}
-
-.online-users-list h2 {
-    font-size: 1rem;
-    margin-top: 0;
-    margin-bottom: 1rem;
-    color: #606770;
-    border-bottom: 1px solid #dddfe2;
-    padding-bottom: 0.5rem;
-}
-
-.online-users-list ul {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-}
-
-.online-users-list li {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    margin-bottom: 0.75rem;
-    font-size: 0.9rem;
-}
-
-.small-avatar {
-    width: 32px;
-    height: 32px;
-}
-
 .toggle-container {
     display: flex;
     align-items: center;
@@ -274,4 +225,33 @@ input:disabled + .slider {
 
 input:checked + .slider:before {
     transform: translateX(14px);
+}
+
+.online-users-container {
+    padding: 0.75rem 1rem;
+    border-top: 1px solid #dddfe2;
+    background-color: #f5f6f7;
+}
+
+.online-users-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #606770;
+    margin-bottom: 0.5rem;
+    display: block;
+}
+
+.online-users-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.online-user-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid #fff;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.1);
 }
