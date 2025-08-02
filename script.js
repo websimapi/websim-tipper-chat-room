@@ -1,4 +1,4 @@
-const { useState, useEffect, useSyncExternalStore, useCallback } = React;
+const { useState, useEffect, useSyncExternalStore, useCallback, useRef } = React;
 
 const room = new WebsimSocket();
 
@@ -74,26 +74,31 @@ function App() {
         fetchInitialData();
     }, []);
 
+    const verifyTippersRef = useRef(verifyTippers);
+    useEffect(() => {
+        verifyTippersRef.current = verifyTippers;
+    }, [verifyTippers]);
+
     useEffect(() => {
         if (project) {
-            verifyTippers();
+            verifyTippersRef.current();
         }
         
         const handleNewComment = (event) => {
             const { card_data } = event.comment;
             if (card_data && card_data.type === 'tip_comment') {
                 console.log("New tip comment detected, re-verifying tippers...");
-                verifyTippers();
+                verifyTippersRef.current();
             }
         };
 
         window.websim.addEventListener('comment:created', handleNewComment);
 
-        return () => {
-            window.websim.removeEventListener('comment:created', handleNewComment);
-        };
-    }, [project, verifyTippers]);
-
+        // There is no window.websim.removeEventListener, so we add the listener once
+        // and let it exist for the lifetime of the app. The ref ensures it calls the
+        // latest verifyTippers function.
+        return () => {};
+    }, [project]);
 
     if (isLoading || !currentUser) {
         return <div>Loading Chat...</div>;
@@ -231,4 +236,3 @@ function MessageForm() {
 }
 
 ReactDOM.render(<App />, document.getElementById('root'));
-
