@@ -37,6 +37,30 @@ body {
     justify-content: space-between;
     align-items: center;
     background-color: #f5f6f7;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.header-left {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.header-stats {
+    display: flex;
+    gap: 1rem;
+    font-size: 0.8rem;
+    color: #606770;
+}
+
+.stat-item {
+    font-weight: 500;
+}
+
+.stat-item span {
+    font-weight: 700;
+    color: #1c1e21;
 }
 
 h1 {
@@ -202,4 +226,3 @@ input:disabled + .slider {
 input:checked + .slider:before {
     transform: translateX(14px);
 }
-

@@ -6,16 +6,44 @@ const room = new WebsimSocket();
 const chatMessagesCollection = room.collection('chat_messages_v1');
 const tipperStatusCollection = room.collection('tipper_status_v1'); // { username, isTipper: true }
 const badgePreferenceCollection = room.collection('badge_preferences_v2'); // { userId, showBadge, username }
+const badgeGiftsCollection = room.collection('badge_gifts_v1'); // { gifterUsername, giftedUsername, sourceCommentId }
 
 function App() {
     const [currentUser, setCurrentUser] = useState(null);
     const [project, setProject] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [totalTips, setTotalTips] = useState(0);
+    const [topGifter, setTopGifter] = useState({ username: 'None', count: 0 });
 
     const tippers = useSyncExternalStore(
         tipperStatusCollection.subscribe,
         tipperStatusCollection.getList
     ) || [];
+
+    const gifts = useSyncExternalStore(
+        badgeGiftsCollection.subscribe,
+        badgeGiftsCollection.getList
+    ) || [];
+
+    useEffect(() => {
+        if (gifts.length === 0) {
+            setTopGifter({ username: 'None', count: 0 });
+            return;
+        }
+        const counts = gifts.reduce((acc, gift) => {
+            if (!gift.gifterUsername) return acc;
+            acc[gift.gifterUsername] = (acc[gift.gifterUsername] || 0) + 1;
+            return acc;
+        }, {});
+
+        if (Object.keys(counts).length === 0) {
+            setTopGifter({ username: 'None', count: 0 });
+            return;
+        }
+
+        const [topUsername, topCount] = Object.entries(counts).sort(([, a], [, b]) => b - a)[0];
+        setTopGifter({ username: topUsername, count: topCount });
+    }, [gifts]);
 
     const isCurrentUserTipper = currentUser && tippers.some(t => t.username === currentUser.username);
 
@@ -33,40 +61,70 @@ function App() {
         }
     };
     
-    const verifyTippers = useCallback(async () => {
+    const processTipComments = useCallback(async () => {
         if (!project) return;
-
+        console.log("Processing tip comments...");
+        
         try {
-            const res = await fetch(`/api/v1/projects/${project.id}/comments?only_tips=true`);
-            const { comments } = await res.json();
-            
-            if (!comments || !comments.data) return;
+            const allTipComments = [];
+            let cursor = null;
+            let hasNextPage = true;
 
-            const existingTippers = tipperStatusCollection.getList().map(t => t.username);
-            const newTippers = new Set();
+            while(hasNextPage) {
+                const url = `/api/v1/projects/${project.id}/comments?only_tips=true${cursor ? `&after=${cursor}` : ''}`;
+                const res = await fetch(url);
+                const { comments } = await res.json();
+                
+                if (comments && comments.data) {
+                    allTipComments.push(...comments.data);
+                    hasNextPage = comments.meta.has_next_page;
+                    cursor = comments.meta.end_cursor;
+                } else {
+                    hasNextPage = false;
+                }
+            }
             
+            setTotalTips(allTipComments.length);
+
+            const existingTippers = new Set(tipperStatusCollection.getList().map(t => t.username));
+            const existingGifts = new Set(badgeGiftsCollection.getList().map(g => `${g.sourceCommentId}-${g.giftedUsername}`));
+
+            const newTippers = new Set();
             const mentionRegex = /@(\w+)/g;
 
-            comments.data.forEach(({ comment }) => {
-                if (comment.author && comment.author.username) {
+            for (const { comment } of allTipComments) {
+                 if (comment.author && comment.author.username) {
                     newTippers.add(comment.author.username);
                 }
                 if (comment.raw_content) {
                     const matches = comment.raw_content.matchAll(mentionRegex);
                     for (const match of matches) {
-                        newTippers.add(match[1]);
+                        const mentionedUsername = match[1];
+                        newTippers.add(mentionedUsername);
+                        
+                        const giftId = `${comment.id}-${mentionedUsername}`;
+                        if (!existingGifts.has(giftId)) {
+                             console.log(`${comment.author.username} gifted a badge to ${mentionedUsername}`);
+                             await badgeGiftsCollection.create({ 
+                                 gifterUsername: comment.author.username, 
+                                 giftedUsername: mentionedUsername,
+                                 sourceCommentId: comment.id
+                            });
+                            existingGifts.add(giftId);
+                        }
                     }
                 }
-            });
+            }
 
             for (const tipperUsername of newTippers) {
-                if (!existingTippers.includes(tipperUsername)) {
+                if (!existingTippers.has(tipperUsername)) {
                     console.log(`Verifying new tipper: ${tipperUsername}`);
                     await tipperStatusCollection.create({ username: tipperUsername, isTipper: true });
+                    existingTippers.add(tipperUsername);
                 }
             }
         } catch (error) {
-            console.error("Error verifying tippers:", error);
+            console.error("Error processing tip comments:", error);
         }
     }, [project]);
 
@@ -74,30 +132,30 @@ function App() {
         fetchInitialData();
     }, []);
 
-    const verifyTippersRef = useRef(verifyTippers);
+    const processTipsRef = useRef(processTipComments);
     useEffect(() => {
-        verifyTippersRef.current = verifyTippers;
-    }, [verifyTippers]);
+        processTipsRef.current = processTipComments;
+    }, [processTipComments]);
 
     useEffect(() => {
         if (project) {
-            verifyTippersRef.current();
+            processTipsRef.current();
         }
         
         const handleNewComment = (event) => {
             const { card_data } = event.comment;
             if (card_data && card_data.type === 'tip_comment') {
-                console.log("New tip comment detected, re-verifying tippers...");
-                verifyTippersRef.current();
+                console.log("New tip comment detected, re-processing all tips...");
+                setTotalTips(prev => prev + 1);
+                processTipsRef.current();
             }
         };
 
         window.websim.addEventListener('comment:created', handleNewComment);
 
-        // There is no window.websim.removeEventListener, so we add the listener once
-        // and let it exist for the lifetime of the app. The ref ensures it calls the
-        // latest verifyTippers function.
-        return () => {};
+        return () => {
+             // Can't remove listener, so this is a no-op.
+        };
     }, [project]);
 
     if (isLoading || !currentUser) {
@@ -106,17 +164,28 @@ function App() {
 
     return (
         <div className="chat-app">
-            <Header currentUser={currentUser} isTipper={isCurrentUserTipper} />
+            <Header 
+                currentUser={currentUser} 
+                isTipper={isCurrentUserTipper}
+                totalTips={totalTips}
+                topGifter={topGifter}
+            />
             <ChatRoom tippers={tippers} />
             <MessageForm />
         </div>
     );
 }
 
-function Header({ currentUser, isTipper }) {
+function Header({ currentUser, isTipper, totalTips, topGifter }) {
     return (
         <header className="header">
-            <h1>Tipper Chat</h1>
+            <div className="header-left">
+                <h1>Tipper Chat</h1>
+                <div className="header-stats">
+                    <div className="stat-item">Total Tips: <span>{totalTips}</span></div>
+                    <div className="stat-item">Top Gifter: <span>{topGifter.username} ({topGifter.count})</span></div>
+                </div>
+            </div>
             <TipperBadgeToggle isTipper={isTipper} currentUser={currentUser} />
         </header>
     );
