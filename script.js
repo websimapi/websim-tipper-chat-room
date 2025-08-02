@@ -5,7 +5,7 @@ const room = new WebsimSocket();
 // --- Collections ---
 const chatMessagesCollection = room.collection('chat_messages_v1');
 const tipperStatusCollection = room.collection('tipper_status_v1'); // { username, isTipper: true }
-const badgePreferenceCollection = room.collection('badge_preferences_v1'); // { userId, showBadge }
+const badgePreferenceCollection = room.collection('badge_preferences_v2'); // { userId, showBadge, username }
 
 function App() {
     const [currentUser, setCurrentUser] = useState(null);
@@ -124,18 +124,24 @@ function Header({ currentUser, isTipper }) {
 
 function TipperBadgeToggle({ isTipper, currentUser }) {
     const userPreferenceRecord = useSyncExternalStore(
-        badgePreferenceCollection.filter({ created_by: currentUser.id }).subscribe,
-        badgePreferenceCollection.filter({ created_by: currentUser.id }).getList
+        badgePreferenceCollection.filter({ userId: currentUser.id }).subscribe,
+        badgePreferenceCollection.filter({ userId: currentUser.id }).getList
     )?.[0];
 
-    const showBadge = userPreferenceRecord ? userPreferenceRecord.showBadge : false;
+    // Default to true if the user is a tipper and has no preference set yet.
+    // Otherwise use their saved preference.
+    const showBadge = userPreferenceRecord ? userPreferenceRecord.showBadge : isTipper;
 
     const handleToggle = async (e) => {
         const newShowBadge = e.target.checked;
         if (userPreferenceRecord) {
             await badgePreferenceCollection.update(userPreferenceRecord.id, { showBadge: newShowBadge });
         } else {
-            await badgePreferenceCollection.create({ showBadge: newShowBadge });
+            await badgePreferenceCollection.create({ 
+                showBadge: newShowBadge, 
+                userId: currentUser.id,
+                username: currentUser.username,
+            });
         }
     };
     
@@ -166,23 +172,36 @@ function ChatRoom({ tippers }) {
         badgePreferenceCollection.getList
     ) || [];
 
-    const tipperUsernames = tippers.map(t => t.username);
+    const tipperUsernames = new Set(tippers.map(t => t.username));
     
-    const usersWhoShowBadge = userPreferences
-        .filter(p => p.showBadge)
-        .map(p => p.username);
+    const usersWhoShowBadge = new Set(
+        userPreferences
+            .filter(p => p.showBadge)
+            .map(p => p.username)
+    );
+
+    // Tippers who have not set a preference should default to showing the badge.
+    const tippersWithNoPreference = new Set(
+        tippers
+            .filter(t => !userPreferences.some(p => p.username === t.username))
+            .map(t => t.username)
+    );
     
     return (
         <div className="messages-container">
             <div className="message-list">
-                {messages.map(msg => (
-                    <Message 
-                        key={msg.id}
-                        message={msg} 
-                        isTipper={tipperUsernames.includes(msg.username)}
-                        showBadge={usersWhoShowBadge.includes(msg.username)}
-                    />
-                ))}
+                {messages.map(msg => {
+                    const isTipper = tipperUsernames.has(msg.username);
+                    const shouldShowBadge = usersWhoShowBadge.has(msg.username) || tippersWithNoPreference.has(msg.username);
+                    return (
+                        <Message 
+                            key={msg.id}
+                            message={msg} 
+                            isTipper={isTipper}
+                            showBadge={shouldShowBadge}
+                        />
+                    );
+                })}
             </div>
         </div>
     );
