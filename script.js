@@ -8,12 +8,35 @@ const tipperStatusCollection = room.collection('tipper_status_v1'); // { usernam
 const badgePreferenceCollection = room.collection('badge_preferences_v2'); // { userId, showBadge, username }
 const badgeGiftsCollection = room.collection('badge_gifts_v1'); // { gifterUsername, giftedUsername, sourceCommentId }
 
+function useOnlineUsers() {
+    const [users, setUsers] = useState([]);
+
+    useEffect(() => {
+        const handlePresenceChange = () => {
+            // room.peers is a read-only proxy that is always up-to-date.
+            setUsers(Object.values(room.peers || {}));
+        };
+        
+        // The room might not be initialized yet, so we'll wait for presence events
+        const unsubscribe = room.subscribePresence(handlePresenceChange);
+        
+        // Set initial state in case we are already connected
+        handlePresenceChange();
+        
+        return () => unsubscribe();
+    }, []);
+
+    return users;
+}
+
 function App() {
     const [currentUser, setCurrentUser] = useState(null);
     const [project, setProject] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
     const [totalTips, setTotalTips] = useState(0);
     const [topGifter, setTopGifter] = useState({ username: 'None', count: 0 });
+
+    const onlineUsers = useOnlineUsers();
 
     const tippers = useSyncExternalStore(
         tipperStatusCollection.subscribe,
@@ -170,8 +193,13 @@ function App() {
                 totalTips={totalTips}
                 topGifter={topGifter}
             />
-            <ChatRoom tippers={tippers} />
-            <MessageForm />
+            <div className="main-content">
+                <div className="chat-area">
+                    <ChatRoom tippers={tippers} />
+                    <MessageForm />
+                </div>
+                <OnlineUsersList users={onlineUsers} />
+            </div>
         </div>
     );
 }
@@ -188,6 +216,22 @@ function Header({ currentUser, isTipper, totalTips, topGifter }) {
             </div>
             <TipperBadgeToggle isTipper={isTipper} currentUser={currentUser} />
         </header>
+    );
+}
+
+function OnlineUsersList({ users }) {
+    return (
+        <div className="online-users-list">
+            <h2>Online ({users.length})</h2>
+            <ul>
+                {users.map(user => (
+                    <li key={user.id}>
+                        <img src={user.avatarUrl} alt={user.username} className="avatar small-avatar" />
+                        <span>{user.username}</span>
+                    </li>
+                ))}
+            </ul>
+        </div>
     );
 }
 
